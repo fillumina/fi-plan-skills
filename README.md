@@ -1,66 +1,47 @@
-# Plan Skills
+# Plan skills geared towards limited context models
 
-Agent skills for doing substantial work in a plan, instead of in one long session.
+Plan Skills help you plan and ship code changes when every token counts. They’re designed for models with 100K tokens of context or less, including local models.
 
-## The problem it solves
+- **Compressed shared context.** A short `COMMON.md` file captures the goals, decisions, and constraints that several phases need. Each worker gets that file and a focused assignment that outlines which parts of the code to work on and points to the relevant files and tests. It gets only the earlier results it needs, not the whole conversation.
+- **Short skill instructions.** Spend more of the model's context on code, tool output, and tests.
+- **A plan sized to the change.** Use the full phased workflow to split a complex change into phases that fit your model, or use the shortcut to plan and run a small change in one command.
+- **One worker at a time.** There are no parallel edits to reconcile, and the workflow fits local setups that can run only one model job at a time.
+- **Verified Git checkpoints.** The coordinator checks the commit for each completed or partial phase. If work gets derailed, you can resume from a checkpoint or revert an individual phase without discarding earlier verified work. Recheck any later phases that depended on it.
 
-Exploring a problem with an agent leaves the agent carrying the cognitive load of every tentative, exploration and dead end. Long sessions also degrade: under compaction the early reasoning is summarised away, drift compounds invisibly, and a failure at the end puts all of it at risk at once.
+## Choose a workflow
 
-Writing a plan distills the exploration into the outcome - what was agreed, not how it was reached - and produces something reviewable before any work starts. Phasing it adds checkpoints: each phase has explicit completion criteria and its own commit, so a finished phase is a verified, revertable point you can return to.
+Start with [`/skill:fi-plan-help`](fi-plan-help/SKILL.md) if you are not sure which command to use. It gives advice without starting work.
 
-## The skills
 
-| Skill | What it does |
-|---|---|
-| `plan-create` | Breaks a task into phases and executes them via sub-agents. The entry point for smaller problems: no branch setup, no briefing. |
-| `plan-branch` | Trivial setup: a feature branch and an empty `plan/` directory. Call it deliberately if you want to choose the branch name. |
-| `plan-brief` | Consolidates the conversation's agreed conclusions into `plan/BRIEF.md`, discarding what was considered and rejected. Safe to call repeatedly. |
-| `plan-phased` | Authors the plan: reads `BRIEF.md`, writes `plan/COMMON.md` and per-phase `plan/PHASE_N.md`. Normally invoked by the workflow, not directly. |
-| `plan-execute` | Executes the plan in `plan/COMMON.md` as the orchestrator. |
-| `plan-review` | Reviews everything the execution changed: quality, completeness, fit with the original requirements. |
-| `plan-merge-squash` | Squash-merges the branch into `main` while keeping the infra directories (`plan/`, `fix/`) out of main entirely. |
+| If you need to…                                               | Use…                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan and run a small change without the full phased workflow. | Use `/skill:fi-plan-create` as a shortcut. It writes a temporary plan and runs the work in sequence on your current branch, all in one command. It skips branch setup, a separate brief, and a separate plan review. It keeps the plan until the whole change is verified. |
+| Plan a more complex change that may need multiple phases.     | Use the full phased workflow below. It lets you review the plan before implementation and resume from saved checkpoints. Choose it for the size and risk of the change, not the size of the repository.                                                                    |
 
-## The two workflows
 
-**Smaller problems - `plan-create`.** Write a lightweight plan file, dispatch one sub-agent per phase sequentially, verify, clean up. Delegate and go.
+## Run a phased change
 
-**Larger problems - the full flow:**
+1. **Prepare the branch.** Run `/skill:fi-plan-branch` if you do not already have the right feature branch. None of the planning or execution commands creates a branch for you.
+2. **Save the decisions.** Discuss a problem, a fix or a feature freely and when you feel the argument has been researched enough use `/skill:fi-plan-brief` to save those decisions and any open questions in `plan/BRIEF.md` (not to preserve the conversation). Rerun it when decisions change.
+3. **Write and inspect the plan.** Use `/skill:fi-plan-phased` to write the shared instructions in `plan/COMMON.md` and one file per phase. A small change may fit in one phase. Split wider work, or work that would exceed the worker's context limit, into parts you can check separately. The phases run one at a time to keep execution simple. Each file says what the phase needs and how to check its result. The skill reviews the plan without starting implementation. Inspect it before running the next command.
+4. **Start or resume work.** Run `/skill:fi-plan-execute`. It starts the plan executor orchestrator. It records the starting commit for review, sends one phase at a time to fresh workers, and checks their commits. A partial result can unlock other work only if that work's prerequisites are met. The skill can make one targeted recovery attempt per partial phase and reports what remains unfinished.
+5. **Review the result.** A separate review gives you another chance to catch issues missed during implementation, even if you use the same model. Run `/skill:fi-plan-review` to check the branch changes against the agreed requirements from the recorded starting commit. It writes findings to `plan/REVIEW.md` without changing the implementation.
+6. **Land the change when you choose.** Using branches for features helps making them separated by the main trunk so it's easier to experiment over them before merging with the main code. When you feel the code is ready run `/skill:fi-plan-merge-squash` to combine the branch changes into one commit on `main` and archive the finished plan in `docs/plans/<change>/`. The archive keeps the brief and review if present, the shared instructions, and the phase results and checks. The active `plan/`, its working summaries, and `fix/` stay off `main`. An unfinished plan, an existing archive with the same name, or untracked files (including ignored files) in an excluded directory can block the squash.
 
-1. `plan-branch` - create the feature branch (skipped and handled automatically if you go straight to the next step)
-2. Explore the problem in conversation
-3. *(optional, repeatable)* `plan-brief` - checkpoint what has been agreed so far
-4. `plan-phased` - generate the phased plan from `BRIEF.md`
-5. Review `plan/` if you want to, then `plan-execute`
-6. `plan-review` - quality check on the result
-7. `plan-merge-squash` - land it on `main`, minus the `plan/` directory
+## How phases help, and where they fall short
 
-## Why it works, and what it costs
+Both the coordinating agent (the orchestrator) and the workers are designed to work with limited context, the amount of information a model can use at once. The orchestrator reads the plan, starts workers, and verifies their results without reading the whole implementation. Each worker starts fresh with its assignment, the shared constraints, and only the earlier results it needs. This leaves more of the worker's token budget for the relevant code and tests. When the worker's actual limit is unknown, the planner uses 100,000 tokens as an estimate.
 
-- **Focus.** Each sub-agent works a narrow, well-specified slice, free of the exploration's noise.
-- **Verified checkpoints.** Per-phase commits with objective completion criteria, so failures surface at a phase boundary rather than at the end.
-- **Surgical revert.** A failed phase is undone in isolation and a corrected plan resumes from a known-good commit.
-- **Review points.** The plan and every phase can be reviewed and redirected, so adaptation happens where you are looking at it rather than silently mid-flight.
-- **Resumable.** The plan lives on disk and is committed: it survives crashes, session switches, model changes and long gaps.
-- **Model-size neutral.** The wording is relative ("small phases", "complete comfortably"), so any model sizes phases to its own ability.
-
-Costs, honestly: a bad plan fails late (mitigated by the review gate and the revert loop); sub-agents know the plan but not the conversation; the ceremony is real (branch, plan files, dispatch, verification) and is not worth it for small tasks; and it is strictly sequential, so wall-clock time is higher than one pass.
-
-## When to use it
-
-Use a plan for any substantial work - where failure is expensive, the task is long enough for drift to compound, or the work has to survive interruption. On a small model this is closer to a necessity, since a long session degrades and cannot hold the work; on a large model it is a preference, because the checkpoints and revertability still win.
-
-Use a single session for small fixes and tight feedback loops, where the ceremony outweighs the work and the discussion itself is the working material.
+Each completed or partial phase saves its changes, status, and checks in the same commit. If a later phase gets stuck, you keep the work already verified. You can resume from the recorded state in a new session or with a different model instead of repeating work that is already done.
 
 ## Install
 
-These skills are user-only (`disable-model-invocation: true`): they stay out of the model's prompt and are invoked deliberately, as `/skill:plan-create`. Arguments after the command are appended to the skill content as a `User: <args>` line.
+Copy the `fi-plan-*` directories into `~/.agents/skills/`, or ask your coding agent to install the skills from this repository. Then run `/skill:fi-plan-help` to get started. The skills run only when you invoke them.
 
-```sh
-for s in ~/Code/Skills/plan-skills/plan-*/; do
-  ln -sfn "$s" ~/.agents/skills/"$(basename "$s")"
-done
-```
+## Resume an older plan
 
-## Notes
+Preserve its phase statuses and comments. Update `COMMON.md` and the phase files to match the current templates instead of regenerating the plan. If work has already started, use the verified commit immediately before the first phase as the review base.
 
-`README-PLAN.md` is the original rationale, kept as written. `plan-help.md` is the original short guide to the skills.
+## Tests
+
+Run `bash fi-plan-merge-squash/tests/merge-squash.sh` from the repository root. The test creates and removes disposable Git repositories and does not change your branches. Set `TMPDIR` to choose where to place them.
