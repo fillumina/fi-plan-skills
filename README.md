@@ -7,6 +7,7 @@ Plan Skills help you plan and ship code changes when every token counts. They’
 - **A plan sized to the change.** Use the full phased workflow to split a complex change into phases that fit your model, or use the shortcut to plan and run a small change in one command.
 - **One worker at a time.** There are no parallel edits to reconcile, and the workflow fits local setups that can run only one model job at a time.
 - **Verified Git checkpoints.** The coordinator checks the commit for each completed or partial phase. If work gets derailed, you can resume from a checkpoint or revert an individual phase without discarding earlier verified work. Recheck any later phases that depended on it.
+- **Finished plans stay on record.** When you land a phased change with `fi-plan-merge-squash`, it archives the plan in `docs/plans/<change>/` on `main`. You can look up what was decided, what each phase delivered, and what was checked.
 
 ## Choose a workflow
 
