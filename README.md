@@ -38,6 +38,8 @@ Each completed or partial phase saves its changes, status, and checks in the sam
 
 Copy the `fi-plan-*` directories into `~/.agents/skills/`, or ask your coding agent to install the skills from this repository. Then run `/skill:fi-plan-help` to get started. The skills run only when you invoke them.
 
+**Bash requirement:** `/skill:fi-plan-merge-squash` requires Bash to be installed and available on your `PATH`.
+
 ## Resume an older plan
 
 Preserve its phase statuses and comments. Update `COMMON.md` and the phase files to match the current templates instead of regenerating the plan. If work has already started, use the verified commit immediately before the first phase as the review base.
