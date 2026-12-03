@@ -1,4 +1,4 @@
-# Plan skills geared towards limited context models
+# Plan skills for limited models
 
 Plan Skills help you plan and ship code changes when every token counts. They’re designed for models with 100K tokens of context or less, including local models.
 
